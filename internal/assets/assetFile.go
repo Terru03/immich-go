@@ -10,28 +10,35 @@ import (
 // 	return fmt.Sprintf("%s-%d", path.Base(a.File.Name()), a.FileSize)
 // }
 
-// OpenFile return an os.File whatever the type of source reader is.
-// It can be called several times for the same asset.
-
+// OpenFile opens the asset as a seekable file.
 func (a *Asset) OpenFile() (osfs.OSFS, error) {
+	file, _, err := a.OpenFileWithChecksum()
+	return file, err
+}
+
+// OpenFileWithChecksum also returns the checksum calculated while caching a stream.
+// The checksum is empty when the source was already a seekable file.
+func (a *Asset) OpenFileWithChecksum() (osfs.OSFS, string, error) {
 	if a.cacheReader == nil {
 		// get a FS.File from of the asset
 		f, err := a.File.Open()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		debugfiles.TrackOpenFile(f, a.File.FullName())
 		// Create a cache reader from the FS.File
 		cr, sha1, err := cachereader.NewCacheReader(a.File.FullName(), f)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		a.cacheReader = cr
-		if sha1 != "" {
-			a.Checksum = sha1
-		}
+		a.cacheChecksum = sha1
 	}
-	return a.cacheReader.OpenFile()
+	file, err := a.cacheReader.OpenFile()
+	if err != nil {
+		return nil, "", err
+	}
+	return file, a.cacheChecksum, nil
 }
 
 // Close close the temporary file  and close the source

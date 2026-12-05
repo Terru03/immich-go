@@ -71,7 +71,8 @@ type Asset struct {
 	Longitude float64 // GPS longitude
 
 	// buffer management
-	cacheReader *cachereader.CacheReader
+	cacheReader   *cachereader.CacheReader
+	cacheChecksum string
 }
 
 // Kind is the probable type of the image
@@ -180,6 +181,10 @@ func (a *Asset) MergeTags(t2 []Tag) {
 // Use this method to get the checksum of an asset.
 func (a *Asset) GetChecksum() (string, error) {
 	if a.Checksum != "" {
+		return a.Checksum, nil
+	}
+	if a.cacheChecksum != "" {
+		a.Checksum = a.cacheChecksum
 		return a.Checksum, nil
 	}
 	if a.File.FS() == nil {
