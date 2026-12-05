@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 
 	"github.com/simulot/immich-go/app"
+	"github.com/simulot/immich-go/immich"
 	"github.com/simulot/immich-go/internal/assets"
 	"github.com/simulot/immich-go/internal/assets/cache"
 	"github.com/simulot/immich-go/internal/assettracker"
@@ -98,5 +99,54 @@ func TestHandleAssetAlreadyProcessedJoinsAlbumsWithTheServerID(t *testing.T) {
 	uc.albumsCache.Close() // flush what the cache holds to the save function
 	if got := savedAlbums[albumName]; !slices.Equal(got, []string{serverID}) {
 		t.Errorf("expected the album to receive %q, got %q", []string{serverID}, got)
+	}
+}
+
+type sameNameAlbums struct {
+	immich.ImmichInterface
+}
+
+func (sameNameAlbums) GetAllAlbums(context.Context) ([]immich.AlbumSimplified, error) {
+	return []immich.AlbumSimplified{
+		{ID: "one", AlbumName: "Trip"},
+		{ID: "two", AlbumName: "Trip"},
+	}, nil
+}
+
+func (sameNameAlbums) GetAlbumAssetIDs(_ context.Context, id string) ([]string, error) {
+	return []string{id + "-photo"}, nil
+}
+
+func TestSameNameAlbumsKeepTheirMembership(t *testing.T) {
+	uc, _ := newTestUpCmd(t)
+	uc.app.Log().SetLogWriter(io.Discard)
+	uc.albumsCache.Close()
+	saved := map[string][]string{}
+	uc.albumsCache = cache.NewCollectionCache(50, func(album assets.Album, ids []string) (assets.Album, error) {
+		if len(ids) != 0 {
+			saved[album.ID] = append(saved[album.ID], ids...)
+		}
+		return album, nil
+	})
+	uc.client.Immich = sameNameAlbums{}
+	uc.immichAssetsReady = make(chan struct{})
+	close(uc.immichAssetsReady)
+	ctx := context.Background()
+	if err := uc.getImmichAlbums(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	file := fshelper.FSName(fstest.MapFS{"photo.jpg": {Data: []byte("photo")}}, "photo.jpg")
+	uc.manageAssetAlbums(ctx, file, "two-photo", []assets.Album{assets.NewAlbum("two", "Trip", "")})
+	uc.manageAssetAlbums(ctx, file, "replacement", []assets.Album{assets.NewAlbum("two", "Trip", "")})
+	uc.manageAssetAlbums(ctx, file, "new-photo", []assets.Album{assets.NewAlbum("", "Trip", "")})
+	uc.albumsCache.Close()
+	uc.tagsCache.Close()
+
+	if got := saved["one"]; !slices.Equal(got, []string{"new-photo"}) {
+		t.Errorf("first album received %v, want only the name-based addition", got)
+	}
+	if got := saved["two"]; !slices.Equal(got, []string{"replacement"}) {
+		t.Errorf("second album received %v, want only its replacement", got)
 	}
 }
