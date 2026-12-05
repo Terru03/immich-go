@@ -110,6 +110,7 @@ func (w *LocalAssetWriter) WriteAsset(ctx context.Context, a *assets.Asset) erro
 			if err != nil {
 				return err
 			}
+			var xmpErr error
 			// XMP?
 			if a.FromSideCar != nil {
 				// Sidecar file is set, copy it
@@ -127,7 +128,7 @@ func (w *LocalAssetWriter) WriteAsset(ctx context.Context, a *assets.Asset) erro
 					return err
 				}
 				_, err = io.Copy(scw, scr)
-				scw.Close()
+				xmpErr = errors.Join(err, scw.Close())
 			}
 
 			// Having metadata from an Application or immich-go JSON?
@@ -135,13 +136,13 @@ func (w *LocalAssetWriter) WriteAsset(ctx context.Context, a *assets.Asset) erro
 				var scw fshelper.WFile
 				scw, err = fshelper.OpenFile(w.WriteToFS, path.Join(dir, base+".JSON"), os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o644)
 				if err != nil {
-					return err
+					return errors.Join(xmpErr, err)
 				}
 				err = jsonsidecar.Write(a.FromApplication, scw)
-				scw.Close()
+				return errors.Join(xmpErr, err, scw.Close())
 			}
 
-			return err
+			return xmpErr
 		}
 	}
 }
