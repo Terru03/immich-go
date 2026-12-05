@@ -2,12 +2,42 @@ package cachereader
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
+
+type failedCacheStream struct {
+	readErr error
+	closed  int
+}
+
+func (s *failedCacheStream) Read([]byte) (int, error) { return 0, s.readErr }
+
+func (s *failedCacheStream) Close() error {
+	s.closed++
+	return nil
+}
+
+func TestNewCacheReaderClosesFailedStream(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("IMMICHGO_TEMPDIR", dir)
+	stream := &failedCacheStream{readErr: errors.New("source read failed")}
+	if reader, _, err := NewCacheReader("test", stream); reader != nil || !errors.Is(err, stream.readErr) {
+		t.Fatalf("NewCacheReader() = %v, %v; want nil, %v", reader, err, stream.readErr)
+	}
+	if stream.closed != 1 {
+		t.Errorf("source closed %d times; want once", stream.closed)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "immich-go", "temp"))
+	if err != nil || len(entries) != 0 {
+		t.Errorf("cache files after failure = %v, %v; want empty", entries, err)
+	}
+}
 
 func makeBuffer(offset, size int) []byte {
 	b := make([]byte, size)

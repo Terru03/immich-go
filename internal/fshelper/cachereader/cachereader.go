@@ -32,6 +32,11 @@ func NewCacheReader(name string, rc io.ReadCloser) (*CacheReader, string, error)
 		c.name = f.Name()
 		c.tmpFile = f
 	} else {
+		defer func() {
+			rc.Close()
+			debugfiles.TrackCloseFile(rc)
+		}()
+
 		d := os.Getenv("IMMICHGO_TEMPDIR")
 		if d == "" {
 			d, err = os.UserCacheDir()
@@ -57,11 +62,10 @@ func NewCacheReader(name string, rc io.ReadCloser) (*CacheReader, string, error)
 		sha1Hash, err = hash.Base64Encode(hash.GetSHA1Hash(io.TeeReader(rc, c.tmpFile)))
 		if err != nil {
 			c.tmpFile.Close()
+			debugfiles.TrackCloseFile(c.tmpFile)
 			_ = os.Remove(c.name)
 			return nil, "", err
 		}
-		rc.Close()
-		debugfiles.TrackCloseFile(rc)
 		c.shouldRemove = true
 	}
 	return c, sha1Hash, err
