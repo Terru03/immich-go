@@ -104,9 +104,10 @@ func Readlink(fsys fs.FS, name string) (string, error) {
 	return "", errors.New("readlink not supported")
 }
 
+// WriteFile creates a new file and copies r into it.
 func WriteFile(fsys fs.FS, name string, r io.Reader) error {
 	if fsys, ok := fsys.(FSCanWrite); ok {
-		f, err := fsys.OpenFile(name, os.O_CREATE|os.O_WRONLY, 0o644)
+		f, err := fsys.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if err != nil {
 			return err
 		}
