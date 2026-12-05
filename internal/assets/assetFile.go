@@ -36,10 +36,12 @@ func (a *Asset) OpenFile() (osfs.OSFS, error) {
 
 // Close close the temporary file  and close the source
 func (a *Asset) Close() error {
-	if a.cacheReader == nil {
+	reader := a.cacheReader
+	if reader == nil {
 		return nil
 	}
-	return a.cacheReader.Close()
+	a.cacheReader = nil
+	return reader.Close()
 }
 
 /*
