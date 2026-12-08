@@ -20,3 +20,14 @@ func TestNRWIsSupported(t *testing.T) {
 		t.Error("IsMedia(.nrw) = false, want true")
 	}
 }
+
+func TestJFIFIsSupported(t *testing.T) {
+	for _, name := range []string{"photo.jfif", "photo.JFIF"} {
+		if got := DefaultSupportedMedia.TypeFromName(name); got != TypeImage {
+			t.Errorf("TypeFromName(%q) = %q, want %q", name, got, TypeImage)
+		}
+	}
+	if !DefaultSupportedMedia.IsMedia(".jfif") {
+		t.Error("JFIF should be accepted as media")
+	}
+}
